@@ -1,0 +1,63 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Noto+Serif+KR:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Noto Sans KR", system-ui, sans-serif;
+  --font-serif: "Noto Serif KR", Georgia, serif;
+  --font-mono: "JetBrains Mono", monospace;
+  
+  --color-brand-50: #fff1f4;
+  --color-brand-100: #ffe4e9;
+  --color-brand-200: #fecdd6;
+  --color-brand-300: #fea3b4;
+  --color-brand-400: #fd6f8c;
+  --color-brand-500: #f43f67;
+  --color-brand-600: #e11d4d;
+  --color-brand-700: #be123f;
+  --color-brand-800: #9f1239;
+  --color-brand-900: #881337;
+  --color-brand-950: #4c0519;
+
+  --color-plum-50: #faf4f5;
+  --color-plum-100: #f4e8eb;
+  --color-plum-200: #e9ced4;
+  --color-plum-300: #d7a5b1;
+  --color-plum-400: #bf7386;
+  --color-plum-500: #a3485f;
+  --color-plum-600: #863449;
+  --color-plum-700: #6f2739;
+  --color-plum-800: #5d2231;
+  --color-plum-900: #4f1e2a;
+  --color-plum-950: #2c0d14;
+}
+
+/* Custom fade animations */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #e9ced4;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #bf7386;
+}
+
+body {
+  background-color: #fafbfc;
+  color: #1f2937;
+}

@@ -1,0 +1,64 @@
+{
+  "entities": {
+    "user": {
+      "title": "User",
+      "description": "Registered alumni profiles with name and graduation year",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "gradYear": { "type": "string" },
+        "email": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "gradYear", "email"]
+    },
+    "post": {
+      "title": "Post",
+      "description": "Board post published by verified user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "author": { "type": "string" },
+        "gradYear": { "type": "string" },
+        "date": { "type": "string", "format": "date" },
+        "category": { "type": "string", "enum": ["notice", "free", "family"] },
+        "views": { "type": "number" },
+        "likes": { "type": "number" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "content", "author", "gradYear", "date", "category", "views", "likes", "userId", "createdAt"]
+    },
+    "comment": {
+      "title": "Comment",
+      "description": "A comment on a post",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "author": { "type": "string" },
+        "gradYear": { "type": "string" },
+        "content": { "type": "string" },
+        "date": { "type": "string", "format": "date" },
+        "userId": { "type": "string" }
+      },
+      "required": ["id", "author", "gradYear", "content", "date", "userId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "#/entities/user",
+      "description": "Registered alumni details"
+    },
+    "/posts/{postId}": {
+      "schema": "#/entities/post",
+      "description": "Discussion, notices, and family news"
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": "#/entities/comment",
+      "description": "Post comment thread"
+    }
+  }
+}
