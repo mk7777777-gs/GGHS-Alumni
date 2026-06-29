@@ -3,15 +3,15 @@ import {
   Search, GraduationCap, MapPin, Award, Users, CheckCircle, 
   Calendar, Sparkles, Send, Coins, Smartphone, Plus, Trash2, 
   Edit2, Shield, Check, Clock, AlertCircle, RefreshCw, BarChart2,
-  DollarSign, Mail, Phone, Filter
+  DollarSign, Mail, Phone, Filter, XCircle
 } from 'lucide-react';
 import { 
-  collection, doc, setDoc, deleteDoc, updateDoc, query, 
+  collection, doc, setDoc, getDoc, deleteDoc, updateDoc, query, 
   orderBy, onSnapshot, writeBatch, serverTimestamp 
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
-import { UserProfile } from '../types';
+import { UserProfile, FeeRequest, FeeHistoryItem } from '../types';
 
 interface NetworkCohort {
   generation: string;
@@ -106,6 +106,10 @@ export default function AlumniFinder() {
     { name: '한선숙', cohort: '7회', msg: '7기 계양회 기수 소모임 활성화를 지휘할 임원 연락 부탁드립니다.', date: '2026-06-16' }
   ]);
 
+  // Real-time fee requests for Admin Dashboard
+  const [feeRequests, setFeeRequests] = useState<FeeRequest[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+
   // Outstanding Alumni Records
   const famousAlumni = [
     { name: '박은지', role: '예술/서양화가', cohort: '12회', achievement: '대한민국 미술관 중견 초대전 최우수상, 고향 경산 풍경을 모티브로 다수 수채색 입상' },
@@ -172,6 +176,35 @@ export default function AlumniFinder() {
     }
 
     return () => unsubscribe();
+  }, []);
+
+  // Real-time sync for ALL fee requests (admin panel)
+  useEffect(() => {
+    setLoadingRequests(true);
+    const qRequests = query(collection(db, 'fee_requests'), orderBy('createdAt', 'desc'));
+    const unsubscribeRequests = onSnapshot(qRequests, (snapshot) => {
+      const fetched: FeeRequest[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        fetched.push({
+          id: docSnap.id,
+          uid: data.uid || '',
+          userName: data.userName || '',
+          userGradYear: data.userGradYear || '',
+          amount: data.amount || 0,
+          depositorName: data.depositorName || '',
+          date: data.date || '',
+          status: data.status || 'pending',
+          createdAt: data.createdAt || ''
+        });
+      });
+      setFeeRequests(fetched);
+      setLoadingRequests(false);
+    }, (error) => {
+      console.warn("Error syncing fee requests:", error);
+      setLoadingRequests(false);
+    });
+    return () => unsubscribeRequests();
   }, []);
 
   const seedAlumniSnapshot = async () => {
@@ -378,8 +411,20 @@ export default function AlumniFinder() {
     }
 
     const targetPaid = !item.feePaid;
-    const targetAmt = targetPaid ? 20000 : 0;
-    const targetDate = targetPaid ? new Date().toISOString().split('T')[0] : '';
+    let targetAmt = 0;
+    let targetDate = '';
+
+    if (targetPaid) {
+      const input = window.prompt("수령한 실제 납부 회비 금액을 입력해 주세요.\n(예: 10000, 20000, 30000, 50000, 100000 등 숫자로만 기재 가능)\n\n기본값: 20000", "20000");
+      if (input === null) return; // cancel toggle if prompt cancelled
+      const parsed = parseInt(input.replace(/[^0-9]/g, ''));
+      if (!isNaN(parsed) && parsed > 0) {
+        targetAmt = parsed;
+      } else {
+        targetAmt = 20000;
+      }
+      targetDate = new Date().toISOString().split('T')[0];
+    }
 
     const updated = alumni.map(a => {
       if (a.uid === item.uid) {
@@ -398,6 +443,79 @@ export default function AlumniFinder() {
       });
     } catch (err) {
       console.warn("Updated locally, server sync failed:", err);
+    }
+  };
+
+  // Approve fee payment request
+  const handleApproveFeeRequest = async (request: FeeRequest) => {
+    if (!isAdmin) {
+      alert('동창회비 수납 및 보증 처리는 동창회 관리자 권한이 요구됩니다.');
+      return;
+    }
+
+    try {
+      // 1. Update the fee request status to 'approved'
+      await updateDoc(doc(db, 'fee_requests', request.id), {
+        status: 'approved'
+      });
+
+      // 2. Fetch the corresponding user document to see if feeHistory array exists
+      const userRef = doc(db, 'users', request.uid);
+      const userSnap = await getDoc(userRef);
+      let feeHistory: FeeHistoryItem[] = [];
+      let currentRole = 'guest';
+
+      if (userSnap.exists()) {
+        const userData = userSnap.data();
+        feeHistory = userData.feeHistory || [];
+        currentRole = userData.role || 'guest';
+      }
+
+      // 3. Add a new history item
+      const newHistoryItem: FeeHistoryItem = {
+        date: request.date,
+        amount: request.amount,
+        status: 'approved',
+        depositorName: request.depositorName
+      };
+
+      // Ensure role is upgraded to 'user' if currently 'guest'
+      const updatedRole = currentRole === 'guest' ? 'user' : currentRole;
+
+      // 4. Update user's profile
+      await updateDoc(userRef, {
+        feePaid: true,
+        feeAmount: request.amount,
+        feeDate: request.date,
+        role: updatedRole,
+        feeHistory: [...feeHistory, newHistoryItem]
+      });
+
+      alert(`[수납 공식 승인 완료]\n${request.userName} 동문(${request.userGradYear})의 ${request.amount.toLocaleString()}원 송금 확인 요청이 정상 승인되었습니다.\n해당 동문은 정회원으로 등업되었습니다!`);
+    } catch (error) {
+      console.error("Failed to approve request:", error);
+      alert("송금 확인 처리 중 오류가 발생했습니다: " + (error instanceof Error ? error.message : String(error)));
+    }
+  };
+
+  // Reject fee payment request
+  const handleRejectFeeRequest = async (request: FeeRequest) => {
+    if (!isAdmin) {
+      alert('동창회비 수납 및 보증 처리는 동창회 관리자 권한이 요구됩니다.');
+      return;
+    }
+
+    const confirmReject = window.confirm(`${request.userName} 동문(${request.userGradYear})의 송금 확인 요청을 반려하시겠습니까?\n실제 입금이 확인되지 않는 등의 경우에 반려를 수행해 주세요.`);
+    if (!confirmReject) return;
+
+    try {
+      await updateDoc(doc(db, 'fee_requests', request.id), {
+        status: 'rejected'
+      });
+      alert('송금 확인 요청이 성공적으로 반려 처리되었습니다.');
+    } catch (error) {
+      console.error("Failed to reject request:", error);
+      alert("반려 처리 중 오류가 발생했습니다: " + (error instanceof Error ? error.message : String(error)));
     }
   };
 
@@ -683,8 +801,12 @@ export default function AlumniFinder() {
                         <td className="py-3 px-5 font-bold text-plum-950">
                           <div className="flex items-center space-x-2">
                             <span>{member.name}</span>
-                            {member.role === 'admin' && (
-                              <span className="text-[8px] bg-plum-100 text-plum-700 border border-plum-200 font-semibold px-1 rounded">임원</span>
+                            {member.role === 'admin' ? (
+                              <span className="text-[9px] bg-purple-100 text-purple-700 border border-purple-200 font-semibold px-1.5 py-0.5 rounded">임원</span>
+                            ) : member.feePaid ? (
+                              <span className="text-[9px] bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold px-1.5 py-0.5 rounded">정회원</span>
+                            ) : (
+                              <span className="text-[9px] bg-amber-100 text-amber-700 border border-amber-200 font-semibold px-1.5 py-0.5 rounded">준회원</span>
                             )}
                           </div>
                         </td>
@@ -1025,7 +1147,7 @@ export default function AlumniFinder() {
 
       {/* TAB C: FEE LEDGER MANAGEMENT */}
       {activeTab === 'fees' && (
-        <div className="space-y-6">
+        <div className="space-y-6 font-serif">
 
           {/* ADMIN LOCK OVERLAY IF NOT AUTH ADMIN */}
           {!isAdmin && (
@@ -1040,6 +1162,92 @@ export default function AlumniFinder() {
                   상단의 <strong className="text-plum-700">"체험 모드" 권한 켜기 버튼</strong>을 클릭하시면 이곳의 모든 제어판을 한시적으로 체험하실 수 있습니다.
                 </p>
               </div>
+            </div>
+          )}
+
+          {/* Real-time Approvals Queue Section */}
+          {isAdmin && (
+            <div className="bg-white border border-brand-200 rounded-3xl shadow-sm overflow-hidden font-serif animate-fade-in">
+              <div className="p-5 border-b border-brand-100 bg-brand-50/20 flex justify-between items-center">
+                <div className="space-y-0.5">
+                  <h3 className="text-sm sm:text-base font-bold text-brand-950 flex items-center space-x-2">
+                    <span className="relative flex h-2.5 w-2.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-brand-500"></span>
+                    </span>
+                    <span>🌸 실시간 동창회비 입금 승인 대기 목록</span>
+                  </h3>
+                  <p className="text-xs text-gray-400">동문들이 계좌로 송금 완료 후 수납 대조를 요청한 내역입니다. 바로 승인 처리가 가능합니다.</p>
+                </div>
+                <span className="text-xs bg-brand-100 text-brand-850 px-2.5 py-1 rounded-full font-bold">
+                  대기 {feeRequests.filter(r => r.status === 'pending').length}건
+                </span>
+              </div>
+
+              {loadingRequests ? (
+                <div className="py-10 text-center space-y-2 text-gray-400 text-xs">
+                  <div className="w-6 h-6 border-2 border-plum-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+                  <span>입금 요청 정보를 실시간으로 수집하는 중...</span>
+                </div>
+              ) : feeRequests.filter(r => r.status === 'pending').length === 0 ? (
+                <div className="py-8 text-center text-xs text-gray-400 font-bold flex flex-col items-center justify-center space-y-2">
+                  <CheckCircle className="w-8 h-8 text-emerald-500" />
+                  <span>현재 대기 중인 송금 확인 요청이 없습니다.</span>
+                  <p className="font-normal text-[11px] text-gray-400">모든 동창회비 입금 내역 대조가 실시간 완료되었습니다.</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-100 max-h-[350px] overflow-y-auto">
+                  {feeRequests.filter(r => r.status === 'pending').map((req) => (
+                    <div key={req.id} className="p-4 sm:p-5 hover:bg-neutral-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all">
+                      <div className="space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <span className="text-sm font-bold text-plum-950">{req.userName}</span>
+                          <span className="text-xs text-gray-400">({req.userGradYear})</span>
+                          <span className="text-[10px] bg-amber-50 border border-amber-200 text-amber-700 px-2 py-0.5 rounded-md font-bold">
+                            입금대조 대기중
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-1 gap-x-4 text-xs text-gray-500 font-serif">
+                          <div>
+                            <span className="text-gray-450 font-semibold mr-1">입금자명:</span>
+                            <strong className="text-gray-800 font-bold">{req.depositorName}</strong>
+                          </div>
+                          <div>
+                            <span className="text-gray-450 font-semibold mr-1">송금금액:</span>
+                            <strong className="text-brand-700 font-mono font-bold">{req.amount.toLocaleString()}원</strong>
+                          </div>
+                          <div>
+                            <span className="text-gray-450 font-semibold mr-1">송금일자:</span>
+                            <strong className="text-gray-800">{req.date}</strong>
+                          </div>
+                          <div>
+                            <span className="text-gray-450 font-semibold mr-1">신청시각:</span>
+                            <span className="text-gray-400">{req.createdAt ? new Date(req.createdAt).toLocaleTimeString() : '-'}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Action buttons */}
+                      <div className="flex items-center space-x-2">
+                        <button
+                          onClick={() => handleApproveFeeRequest(req)}
+                          className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 text-xs font-bold rounded-xl flex items-center space-x-1 shadow-2xs hover:shadow-xs transition-all cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>공식 승인</span>
+                        </button>
+                        <button
+                          onClick={() => handleRejectFeeRequest(req)}
+                          className="px-3.5 py-1.5 bg-white hover:bg-rose-50 border border-gray-250 text-gray-600 hover:text-rose-700 hover:border-rose-200 text-xs font-bold rounded-xl flex items-center space-x-1 shadow-3xs transition-all cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5 text-rose-500" />
+                          <span>반려</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1074,7 +1282,18 @@ export default function AlumniFinder() {
                 <tbody className="divide-y divide-gray-100">
                   {alumni.map((member) => (
                     <tr key={member.uid} className="hover:bg-neutral-50/50 transition-colors">
-                      <td className="py-3 px-5 font-bold text-plum-950">{member.name}</td>
+                      <td className="py-3 px-5 font-bold text-plum-950">
+                        <div className="flex items-center space-x-2">
+                          <span>{member.name}</span>
+                          {member.role === 'admin' ? (
+                            <span className="text-[9px] bg-purple-100 text-purple-700 border border-purple-200 font-semibold px-1 py-0.5 rounded">임원</span>
+                          ) : member.feePaid ? (
+                            <span className="text-[9px] bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold px-1 py-0.5 rounded">정회원</span>
+                          ) : (
+                            <span className="text-[9px] bg-amber-100 text-amber-700 border border-amber-200 font-semibold px-1 py-0.5 rounded">준회원</span>
+                          )}
+                        </div>
+                      </td>
                       <td className="py-3 px-4 font-mono">{member.gradYear}</td>
                       <td className="py-3 px-4 font-mono text-xs text-gray-500">{member.email}</td>
                       <td className="py-3 px-4">
@@ -1458,17 +1677,41 @@ export default function AlumniFinder() {
               </div>
 
               {addFeePaid && (
-                <div className="animate-fade-in bg-rose-50/50 p-3 rounded-xl border border-rose-100 flex items-center justify-between text-xs">
-                  <span>납부 액수:</span>
-                  <select
-                    value={addFeeAmt}
-                    onChange={(e) => setAddFeeAmt(Number(e.target.value))}
-                    className="bg-white border border-gray-250 rounded px-2 py-1 font-bold"
-                  >
-                    <option value={20000}>20,000원 (기본)</option>
-                    <option value={50000}>50,000원</option>
-                    <option value={100000}>100,000원</option>
-                  </select>
+                <div className="animate-fade-in bg-rose-50/50 border border-rose-100/50 p-3.5 rounded-2xl flex flex-col space-y-2 text-xs font-serif">
+                  <div className="flex items-center justify-between">
+                    <span>납부 수령액 선택:</span>
+                    <select
+                      value={[10000, 20000, 30000, 50000, 100000].includes(addFeeAmt) ? addFeeAmt : 'custom'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val !== 'custom') {
+                          setAddFeeAmt(Number(val));
+                        } else {
+                          setAddFeeAmt(20000);
+                        }
+                      }}
+                      className="bg-white border border-gray-250 rounded px-2.5 py-1 font-bold outline-none cursor-pointer"
+                    >
+                      <option value={10000}>10,000원</option>
+                      <option value={20000}>20,000원 (기본)</option>
+                      <option value={30000}>30,000원</option>
+                      <option value={50000}>50,000원</option>
+                      <option value={100000}>100,000원</option>
+                      <option value="custom">직접 입력</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-rose-100/30 pt-2">
+                    <span>직접 입력 금액(원):</span>
+                    <input 
+                      type="number"
+                      min="10000"
+                      max="1000000"
+                      value={addFeeAmt}
+                      onChange={(e) => setAddFeeAmt(Number(e.target.value))}
+                      className="w-28 bg-white border border-gray-250 rounded px-2 py-1 font-mono font-bold text-right outline-none"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -1585,14 +1828,39 @@ export default function AlumniFinder() {
               </div>
 
               {editingAlumnus.feePaid && (
-                <div className="animate-fade-in bg-rose-50/50 border border-rose-100/50 p-3 rounded-xl flex items-center justify-between text-xs font-serif">
-                  <span>납부 수령액:</span>
-                  <input 
-                    type="number"
-                    value={editingAlumnus.feeAmount || 20000}
-                    onChange={(e) => setEditingAlumnus({ ...editingAlumnus, feeAmount: Number(e.target.value) })}
-                    className="w-24 bg-white border border-gray-200 rounded px-2 py-1 font-mono font-bold text-right"
-                  />
+                <div className="animate-fade-in bg-rose-50/50 border border-rose-100/50 p-3.5 rounded-2xl flex flex-col space-y-2 text-xs font-serif">
+                  <div className="flex items-center justify-between">
+                    <span>납부 수령액 선택:</span>
+                    <select
+                      value={[10000, 20000, 30000, 50000, 100000].includes(editingAlumnus.feeAmount || 0) ? (editingAlumnus.feeAmount || 0) : 'custom'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val !== 'custom') {
+                          setEditingAlumnus({ ...editingAlumnus, feeAmount: Number(val) });
+                        }
+                      }}
+                      className="bg-white border border-gray-250 rounded px-2.5 py-1 font-bold outline-none cursor-pointer"
+                    >
+                      <option value={10000}>10,000원</option>
+                      <option value={20000}>20,000원 (기본)</option>
+                      <option value={30000}>30,000원</option>
+                      <option value={50000}>50,000원</option>
+                      <option value={100000}>100,000원</option>
+                      <option value="custom">직접 입력</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-rose-100/30 pt-2">
+                    <span>직접 입력 금액(원):</span>
+                    <input 
+                      type="number"
+                      min="10000"
+                      max="1000000"
+                      value={editingAlumnus.feeAmount || 20000}
+                      onChange={(e) => setEditingAlumnus({ ...editingAlumnus, feeAmount: Number(e.target.value) })}
+                      className="w-28 bg-white border border-gray-250 rounded px-2 py-1 font-mono font-bold text-right outline-none"
+                    />
+                  </div>
                 </div>
               )}
 

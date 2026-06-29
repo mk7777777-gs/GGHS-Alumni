@@ -5,13 +5,24 @@ import BoardSection from './components/BoardSection';
 import GallerySection from './components/GallerySection';
 import GuestbookSection from './components/GuestbookSection';
 import AlumniFinder from './components/AlumniFinder';
+import MyInfoSection from './components/MyInfoSection';
 import GyeongsanFooter from './components/GyeongsanFooter';
 import AuthModal from './components/AuthModal';
 import { Search, X, Sparkles, Flower, Volume2, Calendar, Eye, Heart, MessageSquare } from 'lucide-react';
 import { INITIAL_POSTS, INITIAL_GUESTBOOK, INITIAL_GALLERY, SCHOOL_HISTORY } from './data/mockData';
+import { useAuth } from './context/AuthContext';
 
 export default function App() {
+  const { userProfile } = useAuth();
   const [currentTab, setCurrentTab] = useState('intro');
+
+  // Enforce finder tab restriction: only admins can view it
+  useEffect(() => {
+    if (currentTab === 'finder' && userProfile?.role !== 'admin') {
+      setCurrentTab('intro');
+    }
+  }, [currentTab, userProfile]);
+
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -119,9 +130,11 @@ export default function App() {
       case 'board':
         return <BoardSection onOpenAuth={() => setIsAuthOpen(true)} />;
       case 'gallery':
-        return <GallerySection />;
+        return <GallerySection onOpenAuth={() => setIsAuthOpen(true)} />;
       case 'guestbook':
         return <GuestbookSection onOpenAuth={() => setIsAuthOpen(true)} />;
+      case 'myinfo':
+        return <MyInfoSection />;
       case 'finder':
         return <AlumniFinder />;
       default:

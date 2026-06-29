@@ -225,6 +225,11 @@ export default function BoardSection({ onOpenAuth }: BoardSectionProps) {
   // 4. Increment Likes
   const handleLikePost = async (postId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!currentUser) {
+      alert('공감(Like)을 표시하려면 먼저 동창회 로그인이 필요합니다!');
+      onOpenAuth();
+      return;
+    }
     // Increment locally
     const updated = posts.map(p => {
       if (p.id === postId) {
@@ -429,8 +434,8 @@ export default function BoardSection({ onOpenAuth }: BoardSectionProps) {
               <span>목록으로 돌아가기</span>
             </button>
 
-            {/* Render Delete / Edit post if the current user owns it */}
-            {currentUser && selectedPost.userId === currentUser.uid && !isEditingPost && (
+            {/* Render Delete / Edit post if the current user owns it or is admin */}
+            {currentUser && (selectedPost.userId === currentUser.uid || userProfile?.role === 'admin') && !isEditingPost && (
               <div className="flex items-center space-x-2">
                 <button
                   onClick={() => {
@@ -601,7 +606,7 @@ export default function BoardSection({ onOpenAuth }: BoardSectionProps) {
                         </div>
                         <div className="flex items-center space-x-2">
                           <span className="text-[10px] text-gray-400 font-mono">{comm.date}</span>
-                          {currentUser && comm.userId === currentUser.uid && (
+                          {currentUser && (comm.userId === currentUser.uid || userProfile?.role === 'admin') && (
                             <button
                               onClick={() => handleDeleteComment(comm.id)}
                               className="text-gray-400 hover:text-rose-600 p-0.5 rounded transition-colors"
@@ -840,6 +845,7 @@ export default function BoardSection({ onOpenAuth }: BoardSectionProps) {
                   displayedPosts.map((post) => {
                     const isNotice = post.category === 'notice';
                     const isFamily = post.category === 'family';
+                    const isFeeNotice = post.id === 'notice-fee';
                     
                     return (
                       <div 
@@ -847,7 +853,11 @@ export default function BoardSection({ onOpenAuth }: BoardSectionProps) {
                         id={`board-row-${post.id}`}
                         onClick={() => handleSelectPost(post)}
                         className={`p-5 sm:p-6 hover:bg-plum-50/20 cursor-pointer transition-all duration-150 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                          isNotice ? 'bg-red-50/15' : ''
+                          isFeeNotice
+                            ? 'bg-amber-50/30 border-l-4 border-l-brand-500 shadow-2xs'
+                            : isNotice 
+                            ? 'bg-red-50/15' 
+                            : ''
                         }`}
                       >
                         <div className="space-y-2 flex-1">
@@ -855,16 +865,20 @@ export default function BoardSection({ onOpenAuth }: BoardSectionProps) {
                           {/* Title and tags */}
                           <div className="flex flex-wrap items-center gap-2">
                             <span className={`px-2 py-0.5 rounded text-[10px] font-bold font-serif shadow-3xs border ${
-                              isNotice 
+                              isFeeNotice
+                                ? 'bg-brand-100 text-brand-850 border-brand-200 font-extrabold'
+                                : isNotice 
                                 ? 'bg-red-50 text-red-700 border-red-100' 
                                 : isFamily 
                                 ? 'bg-purple-50 text-purple-700 border-purple-100' 
                                 : 'bg-rose-50 text-rose-700 border-rose-100'
                             }`}>
-                              {isNotice ? '공지사항' : isFamily ? '경조사' : '자유게시판'}
+                              {isFeeNotice ? '📌 필독 · 회비납부안내' : isNotice ? '공지사항' : isFamily ? '경조사' : '자유게시판'}
                             </span>
                             
-                            <h4 className="text-sm sm:text-base font-bold text-gray-850 font-serif leading-snug hover:text-plum-800 transition-colors">
+                            <h4 className={`text-sm sm:text-base font-bold font-serif leading-snug hover:text-plum-800 transition-colors ${
+                              isFeeNotice ? 'text-brand-950 font-extrabold' : 'text-gray-850'
+                            }`}>
                               {post.title}
                             </h4>
                           </div>

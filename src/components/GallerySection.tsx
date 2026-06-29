@@ -4,8 +4,12 @@ import { GalleryItem } from '../types';
 import { INITIAL_GALLERY } from '../data/mockData';
 import { useAuth } from '../context/AuthContext';
 
-export default function GallerySection() {
-  const { userProfile } = useAuth();
+interface GallerySectionProps {
+  onOpenAuth?: () => void;
+}
+
+export default function GallerySection({ onOpenAuth }: GallerySectionProps) {
+  const { currentUser, userProfile } = useAuth();
   const isAdmin = userProfile?.role === 'admin';
 
   const [items, setItems] = useState<GalleryItem[]>([]);
@@ -36,6 +40,11 @@ export default function GallerySection() {
 
   const handleLikeItem = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!currentUser) {
+      alert('공감(Like)을 표시하려면 먼저 동창회 로그인이 필요합니다!');
+      onOpenAuth?.();
+      return;
+    }
     const updated = items.map(item => {
       if (item.id === id) {
         return { ...item, likes: item.likes + 1 };
@@ -326,7 +335,22 @@ export default function GallerySection() {
                 {item.description}
               </p>
               
-              <div className="flex items-center justify-end pt-3 border-t border-gray-100 mt-2">
+              <div className="flex items-center justify-between pt-3 border-t border-gray-100 mt-2">
+                {isAdmin ? (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (window.confirm("정말로 이 추억 사진을 앨범에서 삭제하시겠습니까?")) {
+                        const updated = items.filter(img => img.id !== item.id);
+                        setItems(updated);
+                        localStorage.setItem('gsgh_gallery', JSON.stringify(updated));
+                      }
+                    }}
+                    className="flex items-center space-x-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg text-xs font-semibold border border-rose-150 hover:border-rose-200 transition-colors cursor-pointer"
+                  >
+                    삭제
+                  </button>
+                ) : <div />}
                 <button 
                   id={`gallery-like-btn-${item.id}`}
                   onClick={(e) => handleLikeItem(item.id, e)}
@@ -384,15 +408,33 @@ export default function GallerySection() {
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono text-gray-400">{selectedPhoto.date} 촬영 소식</span>
                 
-                {/* Modal Internal Like Button */}
-                <button 
-                  id={`modal-like-btn-${selectedPhoto.id}`}
-                  onClick={(e) => handleLikeItem(selectedPhoto.id, e)}
-                  className="flex items-center space-x-1.5 px-4 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-semibold transition-colors border border-rose-150"
-                >
-                  <Heart className="w-4 h-4 fill-current text-rose-500" />
-                  <span>공감하기 {selectedPhoto.likes}</span>
-                </button>
+                <div className="flex items-center space-x-2">
+                  {isAdmin && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (window.confirm("정말로 이 추억 사진을 앨범에서 삭제하시겠습니까?")) {
+                          const updated = items.filter(img => img.id !== selectedPhoto.id);
+                          setItems(updated);
+                          localStorage.setItem('gsgh_gallery', JSON.stringify(updated));
+                          setSelectedPhoto(null);
+                        }
+                      }}
+                      className="flex items-center space-x-1.5 px-4 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-semibold transition-colors border border-rose-150"
+                    >
+                      삭제
+                    </button>
+                  )}
+                  {/* Modal Internal Like Button */}
+                  <button 
+                    id={`modal-like-btn-${selectedPhoto.id}`}
+                    onClick={(e) => handleLikeItem(selectedPhoto.id, e)}
+                    className="flex items-center space-x-1.5 px-4 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-semibold transition-colors border border-rose-150"
+                  >
+                    <Heart className="w-4 h-4 fill-current text-rose-500" />
+                    <span>공감하기 {selectedPhoto.likes}</span>
+                  </button>
+                </div>
               </div>
 
               <h4 className="font-serif text-lg sm:text-xl font-bold text-plum-950">

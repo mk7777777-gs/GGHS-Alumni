@@ -23,6 +23,13 @@ export interface Comment {
   userId?: string;      // Firebase Auth UID
 }
 
+export interface FeeHistoryItem {
+  date: string;
+  amount: number;
+  status: 'approved' | 'pending';
+  depositorName?: string;
+}
+
 export interface UserProfile {
   uid: string;
   name: string;
@@ -35,6 +42,19 @@ export interface UserProfile {
   feePaid?: boolean;
   feeAmount?: number;
   feeDate?: string;
+  feeHistory?: FeeHistoryItem[];
+}
+
+export interface FeeRequest {
+  id: string;
+  uid: string;
+  userName: string;
+  userGradYear: string;
+  amount: number;
+  depositorName: string;
+  date: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
 }
 
 export interface GuestbookEntry {

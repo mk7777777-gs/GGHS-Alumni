@@ -168,6 +168,11 @@ export default function GuestbookSection({ onOpenAuth }: GuestbookSectionProps) 
   // 3. Like/Upvote Guesbook Entry
   const handleLikeEntry = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!currentUser) {
+      alert('방명록 공감을 표시하려면 먼저 동창회 로그인이 필요합니다!');
+      onOpenAuth();
+      return;
+    }
     // Optimistically update locally
     const updated = entries.map(entry => {
       if (entry.id === id) {
@@ -188,10 +193,10 @@ export default function GuestbookSection({ onOpenAuth }: GuestbookSectionProps) 
     }
   };
 
-  // 4. Delete Entry (Only writer)
+  // 4. Delete Entry (Writer or admin)
   const handleDeleteEntry = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (window.confirm("내가 작성한 이 방명록 노트를 삭제하시겠습니까?")) {
+    if (window.confirm("정말로 이 방명록 노트를 삭제하시겠습니까?")) {
       const updated = entries.filter(entry => entry.id !== id);
       setEntries(updated);
       localStorage.setItem('local-guestbook', JSON.stringify(updated));
@@ -330,7 +335,7 @@ export default function GuestbookSection({ onOpenAuth }: GuestbookSectionProps) 
                   <div className="flex items-center space-x-1.5 text-[9px] opacity-65 font-mono">
                     <Calendar className="w-3 h-3" />
                     <span>{entry.date}</span>
-                    {currentUser && (entry as any).userId === currentUser.uid && (
+                    {currentUser && ((entry as any).userId === currentUser.uid || userProfile?.role === 'admin') && (
                       <button
                         onClick={(e) => handleDeleteEntry(entry.id, e)}
                         className="text-gray-500 hover:text-red-700 p-0.5 rounded transition-colors"

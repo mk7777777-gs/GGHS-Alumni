@@ -18,7 +18,8 @@ export default function GyeongsanHeader({ currentTab, setCurrentTab, onOpenSearc
     { id: 'board', label: '소식과 소통' },
     { id: 'gallery', label: '추억의 앨범' },
     { id: 'guestbook', label: '정겨운 방명록' },
-    { id: 'finder', label: userProfile?.role === 'admin' ? '사무국·회원관리 (Admin)' : '동창 네트워크' }
+    ...(currentUser ? [{ id: 'myinfo', label: 'My 정보' }] : []),
+    ...(userProfile?.role === 'admin' ? [{ id: 'finder', label: '사무국·회원관리 (Admin)' }] : [])
   ];
 
   const handleTabClick = (tabId: string) => {
@@ -95,10 +96,11 @@ export default function GyeongsanHeader({ currentTab, setCurrentTab, onOpenSearc
               <div id="desktop-user-profile-badge" className="flex items-center space-x-3 bg-plum-50/75 border border-plum-100 rounded-xl px-3 py-1.5">
                 <div className="flex flex-col text-right">
                   <span className="text-xs font-bold text-plum-950 font-serif">
-                    {userProfile?.name || currentUser.displayName || currentUser.email?.split('@')[0]} 동문
-                  </span>
-                  <span className="text-[10px] text-brand-600 font-mono">
-                    {userProfile?.gradYear || '정회원'} 졸업
+                    {userProfile ? (
+                      `${userProfile.name} 동문(${userProfile.gradYear || '기수 미등록'}) ${userProfile.feePaid ? '정회원' : '준회원'}`
+                    ) : (
+                      `${currentUser.displayName || currentUser.email?.split('@')[0]} 동문 (프로필 미설정)`
+                    )}
                   </span>
                 </div>
                 <button 
@@ -129,7 +131,7 @@ export default function GyeongsanHeader({ currentTab, setCurrentTab, onOpenSearc
               className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-plum-50 border border-plum-100 text-xs font-serif text-plum-700 hover:bg-plum-100 transition-colors duration-200"
             >
               <Sparkles className="w-3.5 h-3.5 text-brand-500" />
-              <span>참되고 복되게</span>
+              <span>진眞 선善 미 美</span>
             </a>
           </div>
 
@@ -163,10 +165,11 @@ export default function GyeongsanHeader({ currentTab, setCurrentTab, onOpenSearc
               <div className="mx-3 my-3 p-4 bg-plum-50/50 border border-plum-100 rounded-2xl flex items-center justify-between">
                 <div className="space-y-0.5">
                   <div className="text-sm font-bold text-plum-950 font-serif">
-                    {userProfile?.name || currentUser.displayName || currentUser.email?.split('@')[0]} 동문
-                  </div>
-                  <div className="text-xs text-brand-600 font-mono">
-                    {userProfile?.gradYear || '정회원'} 졸업기수
+                    {userProfile ? (
+                      `${userProfile.name} 동문(${userProfile.gradYear || '기수 미등록'}) ${userProfile.feePaid ? '정회원' : '준회원'}`
+                    ) : (
+                      `${currentUser.displayName || currentUser.email?.split('@')[0]} 동문 (프로필 미설정)`
+                    )}
                   </div>
                 </div>
                 <button
@@ -215,7 +218,7 @@ export default function GyeongsanHeader({ currentTab, setCurrentTab, onOpenSearc
             <div className="pt-4 pb-2 px-4 border-t border-gray-100">
               <div className="flex items-center justify-between text-xs text-gray-500 font-serif">
                 <span>경산여자고등학교 동창회</span>
-                <span className="text-plum-500 font-medium">참되고 복되게</span>
+                <span className="text-plum-500 font-medium">진眞 선善 미 美</span>
               </div>
             </div>
           </div>
